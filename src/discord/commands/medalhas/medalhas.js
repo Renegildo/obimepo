@@ -8,14 +8,28 @@
 } from 'discord.js';
 import { MedalhasApi } from '../../../domain/medalhas/medalhasApi.js';
 import { HubmepApi } from '../../../domain/hubmep/hubmepApi.js';
-import { mergeAwards, countMedals, inferYears, normalizeName } from '../../../domain/medalhas/awardUtils.js';
+import { mergeAwards, countMedals, inferYears } from '../../../domain/medalhas/awardUtils.js';
 import { getHubmepDetailForName } from '../../../domain/medalhas/hubmepMatch.js';
 
 const MEDAL_EMOJI = {
     'Ouro': '🥇',
     'Prata': '🥈',
     'Bronze': '🥉',
-    'Menção Honrosa': '📜',
+    'Menção Honrosa': '🎖️',
+};
+
+const MEDAL_RANK = {
+    'Ouro': 1,
+    'Prata': 2,
+    'Bronze': 3,
+    'Menção Honrosa': 4,
+};
+
+const ORDER_OPTIONS = {
+    ano: { label: 'Ano (mais recente)', sort: sortByYear },
+    olimpiada: { label: 'Olimpíada', sort: sortByOlympiad },
+    premiacao: { label: 'Premiação (ouro → menção)', sort: sortByMedal },
+    nivel: { label: 'Nível', sort: sortByLevel },
 };
 
 function medalEmoji(medalha) {
@@ -116,7 +130,67 @@ function truncate(text, max) {
     return text.length > max ? `${text.slice(0, max - 3)}...` : text;
 }
 
-function buildAlunoEmbed({ nome, uf, escolas, anos, pontosImpa, olimpiadas, premiacoes, fontes, warnings, totalResultados }) {
+function normalizeForSort(value) {
+    return String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+}
+
+function levelSortValue(level) {
+    const raw = String(level || '').trim();
+    if (!raw) return 999;
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+    const key = normalizeForSort(raw);
+    if (key === 'junior' || key === 'jr' || key === 'j') return 10;
+    if (key === 'senior' || key === 'sr' || key === 's') return 20;
+    return 50;
+}
+
+function compareBase(a, b) {
+    // stable-ish tiebreaker: year desc, olympiad, medal, level
+    const ay = a?.ano ?? -1;
+    const by = b?.ano ?? -1;
+    if (by !== ay) return by - ay;
+    const ao = normalizeForSort(a?.olimpiada).localeCompare(normalizeForSort(b?.olimpiada));
+    if (ao !== 0) return ao;
+    const am = (MEDAL_RANK[a?.medalha] ?? 99) - (MEDAL_RANK[b?.medalha] ?? 99);
+    if (am !== 0) return am;
+    return levelSortValue(a?.nivel) - levelSortValue(b?.nivel);
+}
+
+function sortByYear(a, b) {
+    const ay = a?.ano ?? -1;
+    const by = b?.ano ?? -1;
+    if (by !== ay) return by - ay;
+    return compareBase(a, b);
+}
+
+function sortByOlympiad(a, b) {
+    const ao = normalizeForSort(a?.olimpiada).localeCompare(normalizeForSort(b?.olimpiada));
+    if (ao !== 0) return ao;
+    return compareBase(a, b);
+}
+
+function sortByMedal(a, b) {
+    const am = (MEDAL_RANK[a?.medalha] ?? 99) - (MEDAL_RANK[b?.medalha] ?? 99);
+    if (am !== 0) return am;
+    return compareBase(a, b);
+}
+
+function sortByLevel(a, b) {
+    const al = levelSortValue(a?.nivel) - levelSortValue(b?.nivel);
+    if (al !== 0) return al;
+    return compareBase(a, b);
+}
+
+function sortAwards(awards, order) {
+    const sorter = ORDER_OPTIONS[order]?.sort || sortByYear;
+    return [...awards].sort(sorter);
+}
+
+function buildAlunoEmbed({ nome, uf, escolas, anos, pontosImpa, olimpiadas, premiacoes, fontes, warnings, totalResultados, order }) {
     const titleName = nome || 'Aluno';
     const ufLabel = uf ? ` (${uf})` : '';
     const counts = countMedals(premiacoes);
@@ -125,6 +199,7 @@ function buildAlunoEmbed({ nome, uf, escolas, anos, pontosImpa, olimpiadas, prem
     if (fontes?.hubmep) sourceLinks.push(`[Hubmep](${fontes.hubmep})`);
     if (fontes?.medalhas) sourceLinks.push(`[medalhas.online](${fontes.medalhas})`);
 
+    const orderLabel = ORDER_OPTIONS[order]?.label || ORDER_OPTIONS.ano.label;
     const embed = new EmbedBuilder()
         .setTitle(`${titleName}${ufLabel}`)
         .setURL(fontes?.hubmep || fontes?.medalhas || 'https://medalhas.online')
@@ -135,7 +210,7 @@ function buildAlunoEmbed({ nome, uf, escolas, anos, pontosImpa, olimpiadas, prem
             { name: 'Pontuação (IMPA)', value: String(pontosImpa ?? '—'), inline: true },
             { name: 'Escola(s)', value: formatSchools({ escolas }), inline: false },
         )
-        .setFooter({ text: `Hubmep (prioridade) + medalhas.online • ${totalResultados ?? 1} resultado(s)` })
+        .setFooter({ text: `Hubmep (prioridade) + medalhas.online • ${totalResultados ?? 1} resultado(s) • Ordem: ${orderLabel}` })
         .setTimestamp();
 
     if (Array.isArray(olimpiadas) && olimpiadas.length > 0) {
@@ -199,7 +274,7 @@ function formatOptionDescription(aluno) {
     return truncate(`${school} • ${uf} • ${years}`, 100);
 }
 
-function buildSelectRow(alunos, selectedIndex = 0) {
+function buildAlunoSelectRow(alunos, selectedIndex = 0) {
     const options = alunos.slice(0, 25).map((aluno, index) => ({
         label: formatOptionLabel(aluno),
         description: formatOptionDescription(aluno),
@@ -211,6 +286,19 @@ function buildSelectRow(alunos, selectedIndex = 0) {
         .setCustomId('medalhas:aluno:select')
         .setPlaceholder('Selecione o aluno correto')
         .addOptions(options);
+
+    return new ActionRowBuilder().addComponents(menu);
+}
+
+function buildOrderSelectRow(order = 'ano') {
+    const menu = new StringSelectMenuBuilder()
+        .setCustomId('medalhas:aluno:order')
+        .setPlaceholder('Ordenar premiações por…')
+        .addOptions(Object.entries(ORDER_OPTIONS).map(([value, cfg]) => ({
+            label: cfg.label,
+            value,
+            default: value === order,
+        })));
 
     return new ActionRowBuilder().addComponents(menu);
 }
@@ -304,6 +392,8 @@ export async function execute(interaction) {
     }
 
     const medalhasAlunos = medalhasSearch.alunos || [];
+    let selectedIndex = 0;
+    let selectedOrder = 'ano';
 
     // Sem alunos no medalhas.online: tenta apenas o Hubmep (sem UF/escola para desambiguar).
     if (medalhasAlunos.length === 0) {
@@ -318,8 +408,54 @@ export async function execute(interaction) {
                 });
             }
 
-            const embed = buildAlunoEmbed({ ...merged, totalResultados: 1 });
-            return await interaction.editReply({ embeds: [embed] });
+            const embed = buildAlunoEmbed({
+                ...merged,
+                premiacoes: sortAwards(merged.premiacoes, selectedOrder),
+                totalResultados: 1,
+                order: selectedOrder,
+            });
+
+            const response = await interaction.editReply({
+                embeds: [embed],
+                components: [buildOrderSelectRow(selectedOrder)],
+            });
+
+            const collector = response.createMessageComponentCollector({
+                componentType: ComponentType.StringSelect,
+                time: 120_000,
+            });
+
+            collector.on('collect', async (selectInteraction) => {
+                if (selectInteraction.user.id !== interaction.user.id) {
+                    await selectInteraction.reply({ content: 'Apenas quem usou o comando pode alterar a ordenação.', flags: MessageFlags.Ephemeral });
+                    return;
+                }
+                if (selectInteraction.customId !== 'medalhas:aluno:order') return;
+                const nextOrder = selectInteraction.values[0];
+                if (!ORDER_OPTIONS[nextOrder]) {
+                    await selectInteraction.reply({ content: 'Ordenação inválida.', flags: MessageFlags.Ephemeral });
+                    return;
+                }
+                selectedOrder = nextOrder;
+                await selectInteraction.deferUpdate();
+                const updated = buildAlunoEmbed({
+                    ...merged,
+                    premiacoes: sortAwards(merged.premiacoes, selectedOrder),
+                    totalResultados: 1,
+                    order: selectedOrder,
+                });
+                await selectInteraction.editReply({ embeds: [updated], components: [buildOrderSelectRow(selectedOrder)] });
+            });
+
+            collector.on('end', async () => {
+                try {
+                    const disabled = buildOrderSelectRow(selectedOrder);
+                    disabled.components[0].setDisabled(true);
+                    await interaction.editReply({ components: [disabled] });
+                } catch {}
+            });
+
+            return;
         } catch (error) {
             const errMsg = medalhasSearch.error ? `\nmedalhas.online: ${medalhasSearch.error}` : '';
             return await interaction.editReply({ content: `${error.message || 'Erro ao consultar fontes.'}${errMsg}` });
@@ -327,7 +463,6 @@ export async function execute(interaction) {
     }
 
     const totalResultados = medalhasSearch.total ?? medalhasAlunos.length;
-    let selectedIndex = 0;
 
     let selectedMedalhas;
     try {
@@ -336,19 +471,24 @@ export async function execute(interaction) {
         return await interaction.editReply({ content: error.message || 'Erro ao buscar detalhes do aluno.' });
     }
 
-    const buildReply = async (medalhasAluno, index) => {
+    const buildReply = async (medalhasAluno, index, order) => {
         const merged = await buildMergedPerson(nome, medalhasAluno, hubmepSearchCache);
-        const embed = buildAlunoEmbed({ ...merged, totalResultados });
-        const components = medalhasAlunos.length > 1 ? [buildSelectRow(medalhasAlunos, index)] : [];
+        const embed = buildAlunoEmbed({
+            ...merged,
+            premiacoes: sortAwards(merged.premiacoes, order),
+            totalResultados,
+            order,
+        });
+        const components = [];
+        if (medalhasAlunos.length > 1) components.push(buildAlunoSelectRow(medalhasAlunos, index));
+        components.push(buildOrderSelectRow(order));
         const content = medalhasAlunos.length > 1
             ? `Encontrei ${totalResultados} resultado(s) para "${nome}". Selecione o aluno correto abaixo (nome + UF + escola; mostrando até 25):`
             : null;
         return { content, embeds: [embed], components };
     };
 
-    const response = await interaction.editReply(await buildReply(selectedMedalhas, selectedIndex));
-
-    if (medalhasAlunos.length <= 1) return;
+    const response = await interaction.editReply(await buildReply(selectedMedalhas, selectedIndex, selectedOrder));
 
     const collector = response.createMessageComponentCollector({
         componentType: ComponentType.StringSelect,
@@ -358,37 +498,59 @@ export async function execute(interaction) {
     collector.on('collect', async (selectInteraction) => {
         if (selectInteraction.user.id !== interaction.user.id) {
             await selectInteraction.reply({
-                content: 'Apenas quem usou o comando pode selecionar o aluno.',
+                content: 'Apenas quem usou o comando pode usar este menu.',
                 flags: MessageFlags.Ephemeral,
             });
             return;
         }
 
-        const idx = Number(selectInteraction.values[0]);
-        if (!Number.isInteger(idx) || !medalhasAlunos[idx]) {
-            await selectInteraction.reply({ content: 'Seleção inválida.', flags: MessageFlags.Ephemeral });
+        if (selectInteraction.customId === 'medalhas:aluno:order') {
+            const nextOrder = selectInteraction.values[0];
+            if (!ORDER_OPTIONS[nextOrder]) {
+                await selectInteraction.reply({ content: 'Ordenação inválida.', flags: MessageFlags.Ephemeral });
+                return;
+            }
+            selectedOrder = nextOrder;
+            await selectInteraction.deferUpdate();
+            try {
+                const medalhasAluno = await fetchMedalhasById(medalhasAlunos[selectedIndex]);
+                await selectInteraction.editReply(await buildReply(medalhasAluno, selectedIndex, selectedOrder));
+            } catch (error) {
+                await selectInteraction.followUp({ content: error.message || 'Erro ao atualizar ordenação.', flags: MessageFlags.Ephemeral }).catch(() => {});
+            }
             return;
         }
 
-        await selectInteraction.deferUpdate();
+        if (selectInteraction.customId === 'medalhas:aluno:select') {
+            const idx = Number(selectInteraction.values[0]);
+            if (!Number.isInteger(idx) || !medalhasAlunos[idx]) {
+                await selectInteraction.reply({ content: 'Seleção inválida.', flags: MessageFlags.Ephemeral });
+                return;
+            }
 
-        try {
-            const medalhasAluno = await fetchMedalhasById(medalhasAlunos[idx]);
-            selectedIndex = idx;
-            await selectInteraction.editReply(await buildReply(medalhasAluno, selectedIndex));
-        } catch (error) {
-            await selectInteraction.followUp({
-                content: error.message || 'Erro ao buscar detalhes do aluno selecionado.',
-                flags: MessageFlags.Ephemeral,
-            }).catch(() => {});
+            await selectInteraction.deferUpdate();
+            try {
+                const medalhasAluno = await fetchMedalhasById(medalhasAlunos[idx]);
+                selectedIndex = idx;
+                await selectInteraction.editReply(await buildReply(medalhasAluno, selectedIndex, selectedOrder));
+            } catch (error) {
+                await selectInteraction.followUp({ content: error.message || 'Erro ao buscar detalhes do aluno selecionado.', flags: MessageFlags.Ephemeral }).catch(() => {});
+            }
         }
     });
 
     collector.on('end', async () => {
         try {
-            const disabledRow = buildSelectRow(medalhasAlunos, selectedIndex);
-            disabledRow.components[0].setDisabled(true);
-            await interaction.editReply({ components: [disabledRow] });
+            const components = [];
+            if (medalhasAlunos.length > 1) {
+                const alunoRow = buildAlunoSelectRow(medalhasAlunos, selectedIndex);
+                alunoRow.components[0].setDisabled(true);
+                components.push(alunoRow);
+            }
+            const orderRow = buildOrderSelectRow(selectedOrder);
+            orderRow.components[0].setDisabled(true);
+            components.push(orderRow);
+            await interaction.editReply({ components });
         } catch {
             // Mensagem pode ter sido apagada ou interação expirada.
         }
