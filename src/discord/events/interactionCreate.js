@@ -1,13 +1,9 @@
-import { Events } from 'discord.js';
+﻿import { Events, MessageFlags } from 'discord.js';
 
 export const name = Events.InteractionCreate;
+
 export async function execute(interaction) {
     if (!interaction.isChatInputCommand()) return;
-
-    if (!interaction.isRepliable()) {
-        console.log('Interaction is not repliable');
-        return;
-    }
 
     const command = interaction.client.commands.get(interaction.commandName);
     if (!command) {
@@ -19,5 +15,12 @@ export async function execute(interaction) {
         await command.execute(interaction);
     } catch (error) {
         console.error(error);
+
+        const errorMessage = { content: 'Ocorreu um erro ao executar este comando.', flags: MessageFlags.Ephemeral };
+        if (interaction.replied || interaction.deferred) {
+            await interaction.followUp(errorMessage).catch(() => {});
+        } else {
+            await interaction.reply(errorMessage).catch(() => {});
+        }
     }
 }
