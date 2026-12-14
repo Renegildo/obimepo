@@ -17,6 +17,10 @@ Use os campos do comando para informar **ano**, **nível**, **fase** e **questã
 Retorna uma questão aleatória da OBMEP.
 Você pode preencher só os filtros que quiser (por exemplo, só o ano ou só o nível) e o resto será sorteado.
 
+### /medalhas aluno
+Busca um aluno pelo nome no **Hubmep** e no **medalhas.online**.
+Se houver mais de um aluno com o mesmo nome, use o menu para escolher o correto (nome + UF + escola).
+
 Obs.: por enquanto, o bot só possui questões da **segunda fase** da OBMEP.
         `.trim(),
         flags: MessageFlags.Ephemeral,
