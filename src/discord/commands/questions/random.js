@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, AttachmentBuilder } from 'discord.js';
+﻿import { SlashCommandBuilder, AttachmentBuilder } from 'discord.js';
 import { QuestionParser } from '../../../domain/questions/questionParser.js';
 import { QuestionRandomizer } from '../../../domain/questions/questionRandomizer.js';
 
@@ -8,34 +8,35 @@ export const data = new SlashCommandBuilder()
     .setNameLocalization('pt-BR', 'aleatorio')
     .addStringOption((option) => {
         return option.setName('ano')
-            .setDescription('Ano da prova da OBMEP.')
+            .setDescription('Ano da prova da OBMEP.');
     })
-    .addIntegerOption((option) =>{
+    .addIntegerOption((option) => {
         return option.setName('nivel')
             .setDescription('O nível da prova.')
             .setChoices(
-                {name: '1', value: 1},
-                {name: '2', value: 2},
-                {name: '3', value: 3}
-            )
+                { name: '1', value: 1 },
+                { name: '2', value: 2 },
+                { name: '3', value: 3 },
+            );
     })
-    .addIntegerOption((option) =>{
+    .addIntegerOption((option) => {
         return option.setName('fase')
             .setDescription('A fase da prova.')
-            .setChoices({name: '2', value: 2})
+            .setChoices({ name: '2', value: 2 });
     })
-    .addIntegerOption((option) =>{
+    .addIntegerOption((option) => {
         return option.setName('questao')
             .setDescription('O problema que você quer.')
             .setChoices(
-                {name: '1', value: 1},
-                {name: '2', value: 2},
-                {name: '3', value: 3},
-                {name: '4', value: 4},
-                {name: '5', value: 5},
-                {name: '6', value: 6}
-            )
+                { name: '1', value: 1 },
+                { name: '2', value: 2 },
+                { name: '3', value: 3 },
+                { name: '4', value: 4 },
+                { name: '5', value: 5 },
+                { name: '6', value: 6 },
+            );
     });
+
 export async function execute(interaction) {
     const ano = interaction.options.getString('ano') || QuestionRandomizer.randomYear();
     const nivel = interaction.options.getInteger('nivel') || QuestionRandomizer.randomLevel();
@@ -48,7 +49,7 @@ export async function execute(interaction) {
     try {
         imageUrl = QuestionParser.inputToImageUrl(input);
     } catch (error) {
-        return await interaction.reply({ content: error.message });
+        return await interaction.reply({ content: error.message, ephemeral: true });
     }
 
     const attachment = new AttachmentBuilder()
