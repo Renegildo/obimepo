@@ -1,7 +1,7 @@
-import { QuestionParser } from "../domain/questions/questionParser";
+﻿import { QuestionParser } from "../domain/questions/questionParser.js";
 
 describe('QuestionParser.inputToImageUrl', () => {
-    const baseUrl = 'https://renegildo.github.io/obmep-questions/questions/';
+    const baseUrl = 'https://renegildo.github.io/obimepo-cdn/obmep/';
 
     test('should generate correct URL for a complete input with f', () => {
         const input = '2024n2f2q1';
@@ -19,6 +19,12 @@ describe('QuestionParser.inputToImageUrl', () => {
         const input = '2024n1q3';
         const url = QuestionParser.inputToImageUrl(input);
         expect(url).toBe(`${baseUrl}2024n1f2q3.png`);
+    });
+
+    test('should accept year 2025', () => {
+        const input = '2025n1f2q1';
+        const url = QuestionParser.inputToImageUrl(input);
+        expect(url).toBe(`${baseUrl}2025n1f2q1.png`);
     });
 
     test('should throw an error when level (n) is missing', () => {
@@ -49,8 +55,8 @@ describe('QuestionParser.inputToImageUrl', () => {
         expect(() => QuestionParser.inputToImageUrl('2020n1f2q1')).toThrow('OBMEP do ano 2020');
     });
 
-    test('should throw an error when year is after 2024', () => {
-        expect(() => QuestionParser.inputToImageUrl('2025n1f2q1')).toThrow('OBMEP do ano 2025');
+    test('should throw an error when year is after 2025', () => {
+        expect(() => QuestionParser.inputToImageUrl('2026n1f2q1')).toThrow('OBMEP do ano 2026');
     });
 
     test('should throw an error when level is invalid (>3)', () => {
