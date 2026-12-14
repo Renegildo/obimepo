@@ -1,6 +1,5 @@
-import { readdirSync } from 'node:fs';
+﻿import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import initDb from '../db/init.js';
 import dotenv from 'dotenv';
 import path from 'path';
 import http from 'http';
@@ -16,9 +15,9 @@ const client = new Client({ intents: [
 	GatewayIntentBits.MessageContent,
 ] });
 
-client.on("debug", console.log);
-client.on("warn", console.log);
-client.on("error", console.log);
+client.on('debug', console.log);
+client.on('warn', console.log);
+client.on('error', console.log);
 
 client.commands = new Collection();
 
@@ -61,23 +60,20 @@ for (const file of eventFiles) {
 }
 
 if (process.env.NODE_ENV === 'production') {
-	console.log(`Running on production mode.`);
+	console.log('Running on production mode.');
 } else {
 	console.log('Running on development mode.');
 }
-
-await initDb();
 
 await client.login(token);
 
 const port = process.env.PORT ?? 8080;
 
-if (process.env.NODE_ENV == 'production') {
-
-http.createServer((_, res) => {
-	res.writeHead(200, { 'Content-Type': 'text/plain' });
-  	res.end('Server running.\n');
-}).listen(port, () => {
-  	console.log(`HTTP server running on port ${port}.`);
-});
+if (process.env.NODE_ENV === 'production') {
+	http.createServer((_, res) => {
+		res.writeHead(200, { 'Content-Type': 'text/plain' });
+		res.end('Server running.\n');
+	}).listen(port, () => {
+		console.log(`HTTP server running on port ${port}.`);
+	});
 }

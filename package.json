@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node src/app/index.js",
     "deploy-commands": "node src/app/deployCommands.js",
-    "test": "NODE_OPTIONS=\"$NODE_OPTIONS --experimental-vm-modules\" jest"
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js"
   },
   "keywords": [],
   "author": "",
@@ -14,9 +14,7 @@
   "description": "",
   "dependencies": {
     "discord.js": "^14.23.2",
-    "dotenv": "^17.2.3",
-    "openai": "^6.6.0",
-    "pg": "^8.16.3"
+    "dotenv": "^17.2.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.37.0",
