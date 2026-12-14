@@ -1,4 +1,4 @@
-﻿import { QuestionParser } from "../domain/questions/questionParser.js";
+import { QuestionParser } from "../domain/questions/questionParser.js";
 
 describe('QuestionParser.inputToImageUrl', () => {
     const baseUrl = 'https://renegildo.github.io/obimepo-cdn/obmep/';

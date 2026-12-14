@@ -1,4 +1,4 @@
-﻿import { SlashCommandBuilder, AttachmentBuilder } from 'discord.js';
+import { SlashCommandBuilder, AttachmentBuilder } from 'discord.js';
 import { QuestionParser } from '../../../domain/questions/questionParser.js';
 import { QuestionRandomizer } from '../../../domain/questions/questionRandomizer.js';
 

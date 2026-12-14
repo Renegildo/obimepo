@@ -1,4 +1,4 @@
-﻿export class QuestionParser {
+export class QuestionParser {
     static isValid(input) {
         const base = input.replace(/-/g, '');
 
