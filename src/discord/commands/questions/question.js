@@ -52,7 +52,7 @@ export async function execute(interaction) {
     try {
         imageUrl = QuestionParser.inputToImageUrl(input);
     } catch (error) {
-        return await interaction.reply({ content: error.message, ephemeral: true });
+        return await interaction.reply({ content: error.message });
     }
 
     const attachment = new AttachmentBuilder()
