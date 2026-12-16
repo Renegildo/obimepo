@@ -1,0 +1,307 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomodoro - Obimepo</title>
+  <style>
+    :root { --bg:#111318; --card:#1b1f27; --text:#eef2ff; --muted:#a7b0c0; --accent:#7c9cff; --focus:#ff8a65; --break:#7ddc96; --border:#2a3140; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+    .card { width:min(560px, 100%); background:var(--card); border-radius:20px; padding:28px; box-shadow:0 10px 40px rgba(0,0,0,.35); }
+    h1 { margin:0 0 6px; font-size:28px; }
+    h2 { margin:0 0 10px; font-size:16px; }
+    .muted { color:var(--muted); margin:0 0 20px; }
+    .phase { display:inline-block; padding:6px 12px; border-radius:999px; font-weight:700; font-size:14px; margin-bottom:14px; background:#2a3140; }
+    .phase.focus { background: rgba(255,138,101,.18); color: var(--focus); }
+    .phase.break { background: rgba(125,220,150,.18); color: var(--break); }
+    .timer { font-size:72px; font-weight:800; letter-spacing:1px; margin:10px 0 6px; font-variant-numeric: tabular-nums; }
+    .sub { color:var(--muted); margin-bottom:22px; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; }
+    button { appearance:none; border:0; border-radius:10px; padding:12px 16px; font-size:15px; font-weight:700; cursor:pointer; color:#111; background:#e7e9ee; }
+    button.primary { background: var(--accent); color:white; }
+    button.warn { background: #ffd27a; }
+    button.danger { background: #ff8a8a; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .status { margin-top:16px; min-height:20px; color:var(--muted); font-size:14px; }
+    .small { font-size:13px; color:var(--muted); margin-top:18px; line-height:1.4; }
+    .notice { margin-top:14px; padding:10px 12px; border-radius:10px; background:#2a3140; color:var(--muted); font-size:13px; display:none; }
+    .panel { margin-top:22px; padding-top:18px; border-top:1px solid var(--border); display:none; }
+    .fields { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+    .field { flex:1 1 140px; }
+    .field label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+    .field input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #3a4357; background:#12151c; color:var(--text); font-size:15px; }
+    .settings-note { font-size:12px; color:var(--muted); margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Pomodoro</h1>
+    <p class="muted" id="modeText">Sessão compartilhada do Obimepo.</p>
+    <div id="phase" class="phase">Carregando…</div>
+    <div id="timer" class="timer">--:--</div>
+    <div id="sub" class="sub">Conectando…</div>
+    <div class="row" id="controls">
+      <button id="pauseBtn" class="primary">Pausar</button>
+      <button id="resumeBtn">Retomar</button>
+      <button id="skipBtn" class="warn">Pular fase</button>
+      <button id="nextBtn" class="primary">Iniciar próxima fase</button>
+      <button id="stopBtn" class="danger">Encerrar</button>
+    </div>
+
+    <div id="settingsPanel" class="panel">
+      <h2>Configurações do timer</h2>
+      <div class="fields">
+        <div class="field">
+          <label for="focusInput">Foco (minutos)</label>
+          <input id="focusInput" type="number" min="1" max="180" step="1" />
+        </div>
+        <div class="field">
+          <label for="breakInput">Intervalo (minutos)</label>
+          <input id="breakInput" type="number" min="1" max="60" step="1" />
+        </div>
+      </div>
+      <div class="row">
+        <button id="saveSettingsBtn" class="primary">Salvar configurações</button>
+      </div>
+      <div class="settings-note">A alteração ajusta a duração das fases. A fase atual é recalculada preservando o tempo já decorrido.</div>
+    </div>
+
+    <div id="notice" class="notice"></div>
+    <div id="status" class="status"></div>
+    <div class="small" id="meta"></div>
+  </div>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
+  const auth = params.get('auth');
+  const isHost = !!auth;
+
+  const phaseEl = document.getElementById('phase');
+  const timerEl = document.getElementById('timer');
+  const subEl = document.getElementById('sub');
+  const statusEl = document.getElementById('status');
+  const metaEl = document.getElementById('meta');
+  const noticeEl = document.getElementById('notice');
+  const modeText = document.getElementById('modeText');
+  const controls = document.getElementById('controls');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const settingsPanel = document.getElementById('settingsPanel');
+  const focusInput = document.getElementById('focusInput');
+  const breakInput = document.getElementById('breakInput');
+  const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+
+  let state = null;
+  let lastPhase = null;
+  let audioUnlocked = false;
+  let settingsDirty = false;
+
+  if (!isHost) {
+    controls.style.display = 'none';
+    modeText.textContent = 'Visualização da sessão (somente o host pode controlar).';
+    noticeEl.style.display = 'block';
+    noticeEl.textContent = 'Dica: clique/toque na página uma vez para permitir o som do alerta quando a fase acabar.';
+  } else {
+    modeText.textContent = 'Painel do host (este link controla a sessão).';
+    settingsPanel.style.display = 'block';
+  }
+
+  focusInput.addEventListener('input', () => { settingsDirty = true; });
+  breakInput.addEventListener('input', () => { settingsDirty = true; });
+
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0001;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.01);
+      audioUnlocked = true;
+      if (!isHost) noticeEl.textContent = 'Som de alerta ativado.';
+    } catch {}
+  }
+  document.addEventListener('click', unlockAudio);
+  document.addEventListener('touchstart', unlockAudio);
+
+  function playBeep() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [0, 0.35, 0.7].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.2, now + offset + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.25);
+      });
+    } catch {}
+  }
+
+  function fmt(ms) {
+    ms = Math.max(0, ms);
+    const total = Math.ceil(ms / 1000);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+
+  function phaseLabel(phase) {
+    switch (phase) {
+      case 'focus': return 'Foco';
+      case 'break': return 'Intervalo';
+      case 'paused-focus': return 'Pausado (foco)';
+      case 'paused-break': return 'Pausado (intervalo)';
+      case 'focus-ended': return 'Foco encerrado';
+      case 'break-ended': return 'Intervalo encerrado';
+      case 'finished': return 'Sessão encerrada';
+      default: return phase || '—';
+    }
+  }
+
+  function isFocusLike(phase) {
+    return phase === 'focus' || phase === 'paused-focus' || phase === 'focus-ended';
+  }
+
+  function maybeBeepForTransition(newPhase) {
+    if (!lastPhase) { lastPhase = newPhase; return; }
+    if (lastPhase === newPhase) return;
+    const endedNow = (lastPhase === 'focus' && newPhase === 'focus-ended') || (lastPhase === 'break' && newPhase === 'break-ended');
+    if (endedNow) playBeep();
+    lastPhase = newPhase;
+  }
+
+  function syncSettingsInputs() {
+    if (!isHost || !state || settingsDirty) return;
+    const focusMin = Math.round((state.focusMs || 0) / 60000);
+    const breakMin = Math.round((state.breakMs || 0) / 60000);
+    if (document.activeElement !== focusInput) focusInput.value = String(focusMin);
+    if (document.activeElement !== breakInput) breakInput.value = String(breakMin);
+  }
+
+  function render() {
+    if (!id) {
+      phaseEl.textContent = 'Sessão inválida';
+      timerEl.textContent = '--:--';
+      subEl.textContent = 'Faltando ?id=... na URL.';
+      return;
+    }
+    if (!state) return;
+
+    maybeBeepForTransition(state.phase);
+    syncSettingsInputs();
+
+    phaseEl.textContent = phaseLabel(state.phase);
+    phaseEl.className = 'phase ' + (isFocusLike(state.phase) ? 'focus' : 'break');
+
+    let remaining = state.remainingMs;
+    if (state.running && state.endsAt) {
+      remaining = state.endsAt - Date.now();
+    }
+    timerEl.textContent = fmt(remaining);
+
+    const cycle = state.cycle || 1;
+    if (state.phase === 'focus-ended') {
+      subEl.textContent = 'O tempo de foco acabou.' + (isHost ? ' Inicie o intervalo quando quiser.' : ' Aguardando o host iniciar o intervalo.');
+    } else if (state.phase === 'break-ended') {
+      subEl.textContent = 'O intervalo acabou.' + (isHost ? ' Inicie o próximo foco quando quiser.' : ' Aguardando o host iniciar o foco.');
+    } else if (state.phase === 'finished') {
+      subEl.textContent = 'Esta sessão foi encerrada.';
+    } else {
+      subEl.textContent = (isFocusLike(state.phase) ? 'Ciclo de foco' : 'Intervalo') + ' • ciclo ' + cycle;
+    }
+
+    const ended = state.phase === 'focus-ended' || state.phase === 'break-ended';
+    const paused = state.phase === 'paused-focus' || state.phase === 'paused-break';
+    const running = !!state.running;
+    const finished = state.phase === 'finished';
+
+    pauseBtn.disabled = finished || !running;
+    resumeBtn.disabled = finished || !paused;
+    skipBtn.disabled = finished || ended;
+    nextBtn.disabled = finished || !ended;
+    stopBtn.disabled = finished;
+    saveSettingsBtn.disabled = finished;
+
+    metaEl.textContent = 'Host: ' + (state.hostTag || '—') + ' • Sessão: ' + state.id + (isHost ? ' • você é o host' : '');
+  }
+
+  async function fetchState() {
+    if (!id) return;
+    try {
+      const res = await fetch('/api/pomodoro/' + encodeURIComponent(id) + '/state', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao carregar sessão.');
+      state = data;
+      statusEl.textContent = '';
+      render();
+    } catch (e) {
+      statusEl.textContent = e.message || 'Erro de conexão.';
+    }
+  }
+
+  async function action(name, extra) {
+    if (!id || !isHost) return;
+    statusEl.textContent = 'Enviando…';
+    try {
+      const res = await fetch('/api/pomodoro/' + encodeURIComponent(id) + '/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: name, auth, ...(extra || {}) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Ação falhou.');
+      state = data.state || state;
+      statusEl.textContent = '';
+      render();
+      return data;
+    } catch (e) {
+      statusEl.textContent = e.message || 'Erro ao executar ação.';
+      fetchState();
+      throw e;
+    }
+  }
+
+  pauseBtn.onclick = () => action('pause').catch(() => {});
+  resumeBtn.onclick = () => action('resume').catch(() => {});
+  skipBtn.onclick = () => action('skip').catch(() => {});
+  nextBtn.onclick = () => action('next').catch(() => {});
+  stopBtn.onclick = () => { if (confirm('Encerrar a sessão para todos?')) action('stop').catch(() => {}); };
+  saveSettingsBtn.onclick = async () => {
+    const focusMin = parseInt(focusInput.value, 10);
+    const breakMin = parseInt(breakInput.value, 10);
+    if (!Number.isFinite(focusMin) || !Number.isFinite(breakMin)) {
+      statusEl.textContent = 'Informe minutos válidos.';
+      return;
+    }
+    try {
+      await action('settings', { focusMin, breakMin });
+      settingsDirty = false;
+      statusEl.textContent = 'Configurações salvas.';
+      syncSettingsInputs();
+    } catch {}
+  };
+
+  fetchState();
+  setInterval(fetchState, 3000);
+  setInterval(render, 250);
+})();
+</script>
+</body>
+</html>
