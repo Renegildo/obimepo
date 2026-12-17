@@ -1,12 +1,25 @@
 ﻿import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pomodoroManager } from '../domain/pomodoro/pomodoroManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const POMODORO_PAGE_PATH = join(__dirname, 'pomodoroPage.html');
+const ASSETS_DIR = join(__dirname, 'pomodoro-assets');
+
+const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.otf': 'font/otf',
+    '.png': 'image/png',
+    '.js': 'text/javascript; charset=utf-8',
+};
 
 function json(res, status, body) {
     const data = JSON.stringify(body);
@@ -37,6 +50,22 @@ function notFound(res) {
     res.end('Not found');
 }
 
+function serveAsset(res, pathname) {
+    // Only serve files from the pomodoro-assets directory.
+    const rel = pathname.replace(/^\/pomodoro-assets\/?/, '');
+    if (!rel || rel.includes('..') || rel.includes('\\')) return notFound(res);
+    const filePath = join(ASSETS_DIR, rel);
+    if (!filePath.startsWith(ASSETS_DIR)) return notFound(res);
+    try {
+        const data = readFileSync(filePath);
+        const type = MIME[extname(filePath).toLowerCase()] || 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' });
+        res.end(data);
+    } catch {
+        return notFound(res);
+    }
+}
+
 export function createHttpServer() {
     return http.createServer(async (req, res) => {
         try {
@@ -54,6 +83,10 @@ export function createHttpServer() {
                 res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
                 res.end(html);
                 return;
+            }
+
+            if (req.method === 'GET' && pathname.startsWith('/pomodoro-assets/')) {
+                return serveAsset(res, pathname);
             }
 
             const stateMatch = pathname.match(/^\/api\/pomodoro\/([^/]+)\/state$/);

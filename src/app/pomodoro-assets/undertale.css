@@ -1,0 +1,186 @@
+﻿@font-face {
+    font-family: 'determination';
+    src: url('/pomodoro-assets/determination.ttf') format('truetype');
+    font-display: swap;
+}
+
+* {
+    padding: 0;
+    margin: 0;
+    font-family: 'determination';
+    box-sizing: border-box;
+}
+
+body {
+    background-color: black;
+    color: white;
+}
+
+main {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px 16px 0;
+    gap: 16px;
+}
+
+.top {
+    text-align: center;
+}
+
+.buttons {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.button {
+    background-color: black;
+    color: white;
+    border: 5px solid;
+    border-color: #D48D57;
+    padding: 20px;
+    font-size: 40pt;
+    line-height: 1;
+}
+
+.button:hover:not(:disabled) {
+    background-color: #D48D57;
+    cursor: pointer;
+    color: black;
+    transition-duration: .1s;
+}
+
+.button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.button.small {
+    padding: 12px 16px;
+    font-size: 20pt;
+    border-width: 4px;
+}
+
+h2 {
+    color: white;
+    opacity: 50%;
+    margin-top: 10px;
+    text-align: center;
+    line-height: 1.2;
+}
+
+h1 {
+    color: white;
+    text-align: center;
+    font-size: 128pt;
+    line-height: 1;
+    margin: 10px 0 20px;
+}
+
+img {
+    height: 270px;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+#message {
+    min-height: 1.2em;
+    color: #D48D57;
+    font-size: 14pt;
+    text-align: center;
+    margin-top: 10px;
+}
+
+#viewerNote {
+    color: white;
+    opacity: 0.55;
+    font-size: 14pt;
+    text-align: center;
+    margin-top: 10px;
+}
+
+dialog {
+    border: none;
+    padding: 0;
+    background: transparent;
+    color: white;
+    width: min(560px, calc(100vw - 32px));
+    margin: auto;
+    inset: 0;
+    height: fit-content;
+    max-height: calc(100vh - 32px);
+    overflow: auto;
+}
+
+dialog::backdrop {
+    background: rgba(0, 0, 0, 0.75);
+}
+
+.modal {
+    background: black;
+    border: 5px solid #D48D57;
+    padding: 24px;
+}
+
+.modal h3 {
+    font-size: 28pt;
+    margin-bottom: 18px;
+    color: #D48D57;
+}
+
+.field {
+    margin-bottom: 16px;
+}
+
+.field label {
+    display: block;
+    font-size: 16pt;
+    margin-bottom: 8px;
+    color: white;
+}
+
+.field input {
+    width: 100%;
+    background: black;
+    color: white;
+    border: 4px solid #D48D57;
+    padding: 12px;
+    font-size: 20pt;
+}
+
+.field input:focus {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+}
+
+.modal-note {
+    font-size: 12pt;
+    opacity: 0.65;
+    margin-top: 8px;
+    line-height: 1.4;
+}
+
+@media (max-width: 800px) {
+    h1 { font-size: 72pt; }
+    .button { font-size: 24pt; padding: 14px; }
+    .button.small { font-size: 16pt; }
+    img { height: 180px; }
+}
+@media (max-width: 480px) {
+    h1 { font-size: 54pt; }
+    .button { font-size: 20pt; padding: 12px; border-width: 4px; }
+    h2 { font-size: 14pt; }
+}
