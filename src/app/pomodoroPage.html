@@ -70,6 +70,7 @@
 
   let state = null;
   let settingsDirty = false;
+  let serverOffset = 0;
 
   if (!isHost) {
     hostControls.style.display = 'none';
@@ -111,7 +112,7 @@
     syncSettingsInputs();
 
     let remaining = state.remainingMs;
-    if (state.running && state.endsAt) remaining = state.endsAt - Date.now();
+    if (state.running && state.endsAt) remaining = state.endsAt - (Date.now() + serverOffset);
     const timeText = fmt(remaining);
     timerEl.textContent = timeText;
     document.title = 'Pomodoro - ' + timeText;
@@ -143,6 +144,7 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao carregar sessao.');
       state = data;
+      if (typeof state.serverNow === 'number') serverOffset = state.serverNow - Date.now();
       setMessage('');
       render();
     } catch (e) {
@@ -162,6 +164,7 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Acao falhou.');
       state = data.state || state;
+      if (state && typeof state.serverNow === 'number') serverOffset = state.serverNow - Date.now();
       render();
       return data;
     } catch (e) {
