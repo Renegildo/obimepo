@@ -70,7 +70,6 @@
 
   let state = null;
   let settingsDirty = false;
-  let serverOffset = 0;
 
   if (!isHost) {
     hostControls.style.display = 'none';
@@ -112,7 +111,9 @@
     syncSettingsInputs();
 
     let remaining = state.remainingMs;
-    if (state.running && state.endsAt) remaining = state.endsAt - (Date.now() + serverOffset);
+    if (state.running && typeof state.clientRemainingBase === 'number' && typeof state.clientSyncedAt === 'number') {
+      remaining = state.clientRemainingBase - (Date.now() - state.clientSyncedAt);
+    }
     const timeText = fmt(remaining);
     timerEl.textContent = timeText;
     document.title = 'Pomodoro - ' + timeText;
@@ -137,14 +138,21 @@
     else { mainBtn.textContent = 'INICIAR'; mainBtn.disabled = false; }
   }
 
+  function applyState(data) {
+    state = data;
+    // Anchor countdown to local clock using server-provided remainingMs.
+    // This avoids clock-skew jumps (common in production) and stale-cache time drift.
+    state.clientRemainingBase = Number(state.remainingMs) || 0;
+    state.clientSyncedAt = Date.now();
+  }
+
   async function fetchState() {
     if (!id) return;
     try {
-      const res = await fetch('/api/pomodoro/' + encodeURIComponent(id) + '/state', { cache: 'no-store' });
+      const res = await fetch('/api/pomodoro/' + encodeURIComponent(id) + '/state?_=' + Date.now(), { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao carregar sessao.');
-      state = data;
-      if (typeof state.serverNow === 'number') serverOffset = state.serverNow - Date.now();
+      applyState(data);
       setMessage('');
       render();
     } catch (e) {
@@ -156,15 +164,14 @@
     if (!id || !isHost) return;
     setMessage('');
     try {
-      const res = await fetch('/api/pomodoro/' + encodeURIComponent(id) + '/action', {
+      const res = await fetch('/api/pomodoro/' + encodeURIComponent(id) + '/action?_=' + Date.now(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: name, auth, ...(extra || {}) })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Acao falhou.');
-      state = data.state || state;
-      if (state && typeof state.serverNow === 'number') serverOffset = state.serverNow - Date.now();
+      applyState(data.state || state);
       render();
       return data;
     } catch (e) {
