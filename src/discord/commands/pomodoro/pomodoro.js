@@ -85,18 +85,15 @@ async function handleBegin(interaction) {
 
     await interaction.reply({
         content: [
-            `🍅 Pomodoro iniciado!`,
-            `Host: <@${interaction.user.id}>`,
-            `Foco: **${focusMin} min** • Intervalo: **${breakMin} min**`,
-            '',
-            `Painel (visualização para todos):`,
-            publicUrl,
+            `Pomodoro iniciado!`,
+            `Host: <@${interaction.user.id}>`, 
+            `Painel: ${publicUrl}`,
         ].join('\n'),
     });
 
     await interaction.followUp({
         content: [
-            `🔑 **Link de controle (host)** — não compartilhe:`,
+            `Link de controle (host):`,
             hostUrl,
             '',
             `Esse link permite pausar, retomar, pular, iniciar próxima fase, alterar tempos e encerrar.`,
@@ -117,7 +114,7 @@ async function handleStop(interaction) {
     }
 
     pomodoroManager.stop(session.id);
-    return interaction.reply({ content: '⏹️ Sessão de pomodoro encerrada.' });
+    return interaction.reply({ content: 'Sessão de pomodoro encerrada.' });
 }
 
 export async function execute(interaction) {
